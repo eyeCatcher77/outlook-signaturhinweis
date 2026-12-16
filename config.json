@@ -1,0 +1,18 @@
+{
+  "Name": "Signaturhinweis",
+  "Kennung": "SIGNATURHINWEIS",
+  "Start": "2026-12-14",
+  "Ende": "2027-01-04",
+  "Anker": [
+    "PartG mbB",
+    "GmbH",
+    "Mit freundlichen Grüßen"
+  ],
+  "Einfuegen": "Nach",
+  "NurMitAnker": true,
+  "Position": "Oben",
+  "Nur": ["*"],
+  "Ohne": [],
+  "RoamingAus": false,
+  "HinweisDatei": "hinweis.html"
+}
