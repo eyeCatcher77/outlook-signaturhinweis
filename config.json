@@ -3,6 +3,11 @@
   "Kennung": "SIGNATURHINWEIS",
   "Start": "2026-12-14",
   "Ende": "2027-01-04",
+  "Platzhalter": {
+    "Von": "24.12.2026",
+    "Bis": "03.01.2027",
+    "WiederAb": "04.01.2027"
+  },
   "Anker": [
     "PartG mbB",
     "GmbH",

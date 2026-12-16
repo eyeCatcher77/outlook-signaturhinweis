@@ -10,7 +10,8 @@
 
     Alle Einstellungen stehen in config.json, der Hinweistext in hinweis.html (beide im
     selben Ordner wie dieses Skript). Parameter auf der Kommandozeile überschreiben die
-    Werte aus der Konfiguration.
+    Werte aus der Konfiguration. Platzhalter wie {{Von}} im Hinweistext werden durch die
+    Werte unter "Platzhalter" in der Konfiguration ersetzt.
 
     Der Hinweis wird zwischen zwei HTML-Kommentaren als Markierung eingefügt. Dadurch kann
     das Skript beliebig oft laufen:
@@ -126,6 +127,7 @@ $RoamingAusAktiv  = [bool](Get-Wert 'RoamingAus' $false)
 $NurListe     = ConvertTo-Liste (Get-Wert 'Nur' @('*'))
 if (-not $NurListe) { $NurListe = @('*') }
 $OhneListe    = ConvertTo-Liste (Get-Wert 'Ohne' @())
+$Platzhalter  = if ($cfg.PSObject.Properties.Name -contains 'Platzhalter') { $cfg.Platzhalter } else { $null }
 $HinweisDatei = Get-Wert 'HinweisDatei' 'hinweis.html'
 if (-not [System.IO.Path]::IsPathRooted($HinweisDatei)) { $HinweisDatei = Join-Path $konfigOrdner $HinweisDatei }
 
@@ -219,6 +221,14 @@ if ($aktiv -and -not (Test-Path $HinweisDatei)) { throw "Hinweistext nicht gefun
 $block = ''
 if ($aktiv) {
     $html  = [System.IO.File]::ReadAllText($HinweisDatei, [System.Text.Encoding]::UTF8)
+    # Platzhalter wie {{Von}} durch Werte aus "Platzhalter" in der Konfiguration ersetzen
+    if ($Platzhalter) {
+        foreach ($p in $Platzhalter.PSObject.Properties) {
+            $html = $html.Replace('{{' + $p.Name + '}}', [string]$p.Value)
+        }
+    }
+    $offen = [regex]::Matches($html, '\{\{[^}]+\}\}') | ForEach-Object { $_.Value } | Select-Object -Unique
+    if ($offen) { Write-Warning "Platzhalter ohne Wert in der Konfiguration: $($offen -join ', ')"; Write-Log "Platzhalter ohne Wert: $($offen -join ', ')" }
     $block = $MarkeStart + (ConvertTo-HtmlEntity $html) + $MarkeEnde
 }
 $muster       = '(?s)' + [regex]::Escape($MarkeStart) + '.*?' + [regex]::Escape($MarkeEnde)
@@ -351,6 +361,7 @@ if ($vorbei) {
             Nur          = @($NurListe)
             Ohne         = @($OhneListe)
             RoamingAus   = $RoamingAusAktiv
+            Platzhalter  = $Platzhalter
             HinweisDatei = 'hinweis.html'
         }
         $lokal | ConvertTo-Json -Depth 3 | Set-Content -Path (Join-Path $AppOrdner 'config.json') -Encoding UTF8

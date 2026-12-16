@@ -76,6 +76,7 @@ afterwards. No admin rights or GPO needed. Documentation is in German.*
   "Kennung": "SIGNATURHINWEIS",
   "Start": "2026-12-14",
   "Ende": "2027-01-04",
+  "Platzhalter": { "Von": "24.12.2026", "Bis": "03.01.2027", "WiederAb": "04.01.2027" },
   "Anker": ["PartG mbB", "GmbH", "Mit freundlichen Grüßen"],
   "Einfuegen": "Nach",
   "NurMitAnker": true,
@@ -89,6 +90,7 @@ afterwards. No admin rights or GPO needed. Documentation is in German.*
 
 | Einstellung | Bedeutung |
 |---|---|
+| `Platzhalter` | Werte für `{{…}}` im Hinweistext, z. B. `"Von": "24.12.2026"` ersetzt `{{Von}}`. Beliebige eigene Namen möglich. So muss im nächsten Jahr nur die `config.json` geändert werden. |
 | `Start` | Erster Tag mit Hinweis (`JJJJ-MM-TT`) |
 | `Ende` | **Ab** diesem Tag wird der Hinweis entfernt – also i. d. R. der erste Arbeitstag nach der Schließung |
 | `Anker` | Liste von Texten, nach denen in der Signatur gesucht wird. **Der erste gefundene gewinnt.** Groß-/Kleinschreibung egal. |
@@ -123,6 +125,19 @@ Hinweise:
 - Wählen Sie keinen Text, der in der Firmenzeile **und** davor auftaucht (z. B. im Namen).
 - Leerzeichen und Umlaute werden tolerant gesucht (auch wenn Word sie als `&nbsp;`,
   Zeilenumbruch oder `&uuml;` speichert).
+
+### Eigene Konfiguration behalten und jedes Jahr wiederverwenden
+
+Legen Sie Ihre `config.json` und `hinweis.html` in einem **eigenen Ordner** ab (z. B. auf
+dem Netzlaufwerk) – getrennt vom heruntergeladenen Tool. Für ein neues Jahr genügt es dann,
+in der `config.json` `Start`, `Ende` und die `Platzhalter` anzupassen. Eine neue Version des
+Tools tauscht nur `Signaturhinweis.ps1` aus; Ihre Einstellungen bleiben unberührt.
+
+Der Aufruf mit eigener Konfiguration aus einem anderen Ordner:
+
+```powershell
+.\Signaturhinweis.ps1 -Konfig "I:\Signaturhinweis\Firma\config.json"
+```
 
 ## Verteilung an die Mitarbeitenden
 

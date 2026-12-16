@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 – 2026-12-16
+
+- Platzhalter im Hinweistext (`{{Von}}`, `{{Bis}}`, …) mit Werten aus `config.json`.
+  Für ein neues Jahr muss nur noch die Konfiguration angepasst werden.
+- Warnung, wenn im Hinweistext Platzhalter ohne Wert stehen.
+- README: Abschnitt zur eigenen, dauerhaften Konfiguration.
+
 ## 1.0.0 – 2026-12-16
 
 Erste öffentliche Version.
