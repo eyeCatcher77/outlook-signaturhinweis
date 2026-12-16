@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 – 2026-12-16
+
+- Nur-Text- (.txt) und Rich-Text-Signaturen (.rtf) erhalten den Hinweis aus der neuen
+  Datei `hinweis.txt` (gleiche Platzhalter wie `hinweis.html`).
+- Neue Einstellung `HinweisTextDatei`.
+
 ## 1.1.0 – 2026-12-16
 
 - Platzhalter im Hinweistext (`{{Von}}`, `{{Bis}}`, …) mit Werten aus `config.json`.

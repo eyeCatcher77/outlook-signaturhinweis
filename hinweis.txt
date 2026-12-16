@@ -1,0 +1,3 @@
+Betriebsferien: Unser Büro ist vom {{Von}} bis einschließlich {{Bis}} geschlossen.
+Ab dem {{WiederAb}} sind wir wieder für Sie da.
+Wir wünschen Ihnen frohe Weihnachten und einen guten Start ins neue Jahr.

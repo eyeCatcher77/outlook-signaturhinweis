@@ -32,7 +32,7 @@ afterwards. No admin rights or GPO needed. Documentation is in German.*
 |---|---|
 | ✅ | Klassisches Outlook für Windows (Microsoft 365 / Outlook 2016 ff.) |
 | ❌ | Neues Outlook, Outlook im Web, Outlook mobil – diese nutzen die lokalen Signaturdateien nicht |
-| ❌ | Nur-Text- und RTF-Signaturen werden nicht verändert |
+| ✅ | Nur-Text- (.txt) und Rich-Text-Signaturen (.rtf) – mit dem schlichten Text aus `hinweis.txt` |
 | ⚠️ | **Roaming-Signaturen**: Gleicht Outlook die Signaturen mit der Cloud ab, kann es die geänderte Datei wieder überschreiben. Dann `"RoamingAus": true` setzen (schaltet den Abgleich für den Benutzer per Registry ab). |
 | ⚠️ | Das Entfernen passiert bei der **Windows-Anmeldung**. Wer den Rechner nur sperrt, behält den Hinweis bis zur nächsten echten Anmeldung. |
 | ⚠️ | Unsignierte Skripte können durch Smart App Control, AppLocker o. Ä. blockiert werden. |
@@ -43,7 +43,8 @@ afterwards. No admin rights or GPO needed. Documentation is in German.*
 |---|---|
 | `Signaturhinweis.ps1` | Das Skript |
 | `config.json` | Alle Einstellungen (Zeitraum, Ankertexte, …) |
-| `hinweis.html` | Der Hinweistext als HTML |
+| `hinweis.html` | Der Hinweistext als HTML (für normale Mails) |
+| `hinweis.txt` | Derselbe Text ohne Formatierung (für Nur-Text- und Rich-Text-Mails) |
 | `Signaturhinweis-starten.cmd` | Startdatei zum Doppelklicken für die Mitarbeitenden |
 
 ## Schnellstart
@@ -51,7 +52,7 @@ afterwards. No admin rights or GPO needed. Documentation is in German.*
 1. Repository herunterladen (grüner Button **Code → Download ZIP**) und entpacken.
 2. Bei allen Dateien: Rechtsklick → Eigenschaften → **„Zulassen“** anhaken
    (Windows markiert heruntergeladene Dateien als „aus dem Internet“).
-3. `hinweis.html` anpassen: Text, Daten, Farben.
+3. `hinweis.html` und `hinweis.txt` anpassen (Text, Farben).
 4. `config.json` anpassen: mindestens `Start`, `Ende` und `Anker` (siehe unten).
 5. **Testlauf** – zeigt nur an, was passieren würde:
    ```powershell
@@ -101,7 +102,12 @@ afterwards. No admin rights or GPO needed. Documentation is in German.*
 | `RoamingAus` | `true` = Roaming-Signaturen für den Benutzer abschalten |
 | `Name` | Name für Protokoll-/Autostart-Ordner (`%LOCALAPPDATA%\<Name>`) |
 | `Kennung` | Markierung im HTML. Nur ändern, wenn mehrere Hinweise parallel laufen sollen. |
-| `HinweisDatei` | Pfad zum Hinweistext, relativ zur `config.json` |
+| `HinweisDatei` | Pfad zum HTML-Hinweistext, relativ zur `config.json` |
+| `HinweisTextDatei` | Pfad zum Nur-Text-Hinweis für .txt- und .rtf-Signaturen. Leer lassen oder Datei löschen, wenn diese Signaturen unverändert bleiben sollen. |
+
+> **Nur-Text und Rich Text:** Outlook speichert jede Signatur dreifach (.htm, .txt, .rtf) und
+> nimmt je nach Mailformat die passende. Die Ankersuche funktioniert dort mit einfachen Texten
+> wie `PartG mbB` zuverlässig; Anker mit Umlauten werden in .rtf-Dateien nicht gefunden.
 
 Jede Einstellung lässt sich beim Aufruf überschreiben, z. B.
 `.\Signaturhinweis.ps1 -Anker "PartG mbB" -Einfuegen Vor`.
@@ -143,7 +149,7 @@ Der Aufruf mit eigener Konfiguration aus einem anderen Ordner:
 
 ### Variante A: Netzlaufwerk + Doppelklick (ohne Admin-Rechte)
 
-1. Alle vier Dateien gemeinsam in einen Ordner auf einem Netzlaufwerk legen,
+1. Alle Dateien gemeinsam in einen Ordner auf einem Netzlaufwerk legen,
    z. B. `I:\Signaturhinweis\`.
 2. Den Mitarbeitenden den **Pfad** schicken (nicht die Datei als Anhang):
    „Bitte einmal doppelklicken auf `I:\Signaturhinweis\Signaturhinweis-starten.cmd`

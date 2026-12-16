@@ -16,8 +16,11 @@
   "Einfuegen": "Nach",
   "NurMitAnker": true,
   "Position": "Oben",
-  "Nur": ["*"],
+  "Nur": [
+    "*"
+  ],
   "Ohne": [],
   "RoamingAus": false,
-  "HinweisDatei": "hinweis.html"
+  "HinweisDatei": "hinweis.html",
+  "HinweisTextDatei": "hinweis.txt"
 }

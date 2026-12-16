@@ -22,7 +22,10 @@
     Platzierung: Das Skript sucht in der Signatur nach einem der Ankertexte (z. B. die Zeile
     mit dem Firmennamen) und setzt den Hinweis vor oder nach diesen Absatz.
 
-    Nicht erfasst: neues Outlook, Outlook im Web, Outlook mobil, Nur-Text- und RTF-Signaturen.
+    Nur-Text- (*.txt) und Rich-Text-Signaturen (*.rtf) bekommen den Text aus hinweis.txt,
+    sofern diese Datei vorhanden ist.
+
+    Nicht erfasst: neues Outlook, Outlook im Web, Outlook mobil.
 
 .PARAMETER Konfig
     Pfad zur Konfigurationsdatei. Standard: config.json neben dem Skript.
@@ -130,6 +133,8 @@ $OhneListe    = ConvertTo-Liste (Get-Wert 'Ohne' @())
 $Platzhalter  = if ($cfg.PSObject.Properties.Name -contains 'Platzhalter') { $cfg.Platzhalter } else { $null }
 $HinweisDatei = Get-Wert 'HinweisDatei' 'hinweis.html'
 if (-not [System.IO.Path]::IsPathRooted($HinweisDatei)) { $HinweisDatei = Join-Path $konfigOrdner $HinweisDatei }
+$TextDatei    = Get-Wert 'HinweisTextDatei' 'hinweis.txt'
+if ($TextDatei -and -not [System.IO.Path]::IsPathRooted($TextDatei)) { $TextDatei = Join-Path $konfigOrdner $TextDatei }
 
 if ($Einfuegen -notin 'Nach', 'Vor')  { throw "Einfuegen muss 'Nach' oder 'Vor' sein." }
 if ($Position  -notin 'Oben', 'Unten') { throw "Position muss 'Oben' oder 'Unten' sein." }
@@ -324,6 +329,153 @@ if (Test-Path $SigOrdner) {
     Write-Log 'Kein Signaturordner vorhanden.'
 }
 
+# ---------------------------------------------------------------------------
+# Nur-Text- (*.txt) und Rich-Text-Signaturen (*.rtf)
+# Text kommt aus hinweis.txt (gleiche Platzhalter wie hinweis.html).
+# ---------------------------------------------------------------------------
+$CRLF = "`r`n"
+
+function Expand-Platzhalter([string]$Text) {
+    if ($Platzhalter) {
+        foreach ($p in $Platzhalter.PSObject.Properties) { $Text = $Text.Replace('{{' + $p.Name + '}}', [string]$p.Value) }
+    }
+    $Text
+}
+
+# Rendert hinweis.txt: Platzhalter ersetzen, Zeilenenden vereinheitlichen
+$reinText = $null
+if ($TextDatei -and (Test-Path $TextDatei)) {
+    $roh = [System.IO.File]::ReadAllText($TextDatei, [System.Text.Encoding]::UTF8)
+    $reinText = (Expand-Platzhalter $roh) -replace "`r`n", "`n" -replace "`r", "`n"
+    $reinText = $reinText.Trim("`n", ' ') -replace "`n", $CRLF
+}
+
+# Zuletzt eingefügten Nur-Text merken, damit er auch nach Textänderungen entfernt werden kann
+$ZustandDatei = Join-Path $Basis 'letzter-texthinweis.txt'
+$textKandidaten = @()
+foreach ($t in @($reinText, $(if (Test-Path $ZustandDatei) { [System.IO.File]::ReadAllText($ZustandDatei, [System.Text.Encoding]::UTF8) }))) {
+    if ($t) { $textKandidaten += ($CRLF + $CRLF + $t); $textKandidaten += ($t + $CRLF + $CRLF) }
+}
+$textKandidaten = @($textKandidaten | Select-Object -Unique)
+
+# RTF: Markierung als ignorierte RTF-Gruppe, Text mit \uN?-Escapes
+$rtfKenn   = ($Kennung -replace '[^A-Za-z]', '').ToLower()
+if (-not $rtfKenn) { $rtfKenn = 'signaturhinweis' }
+$rtfStart  = '{\*\' + $rtfKenn + 'start}'
+$rtfEnde   = '{\*\' + $rtfKenn + 'ende}'
+$rtfMuster = '(?s)' + [regex]::Escape($rtfStart) + '.*?' + [regex]::Escape($rtfEnde)
+function ConvertTo-RtfText([string]$Text) {
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($c in $Text.ToCharArray()) {
+        $n = [int]$c
+        if     ($c -eq '\' -or $c -eq '{' -or $c -eq '}') { [void]$sb.Append('\' + $c) }
+        elseif ($n -gt 127) { [void]$sb.Append('\u' + $(if ($n -gt 32767) { $n - 65536 } else { $n }) + '?') }
+        else   { [void]$sb.Append($c) }
+    }
+    $sb.ToString()
+}
+$rtfBlock = $null
+if ($reinText) {
+    $zeilen   = $reinText -split "`r`n" | ForEach-Object { (ConvertTo-RtfText $_) + '\par ' }
+    $rtfBlock = $rtfStart + '\par ' + ($zeilen -join '') + $rtfEnde
+}
+
+# Ankersuche ohne HTML-Varianten (Leerzeichen dürfen Zeilenumbrüche sein)
+$ankerRein = @($AnkerListe | ForEach-Object {
+    [regex]::new((($_.Trim() -split '\s+' | ForEach-Object { [regex]::Escape($_) }) -join '\s+'), 'IgnoreCase')
+})
+$rtfPar = [regex]::new('\\par(?![a-z])', 'IgnoreCase')
+
+$eingefuegtText = $false
+if (Test-Path $SigOrdner) {
+    foreach ($datei in Get-ChildItem -Path $SigOrdner -File | Where-Object { $_.Extension -in '.txt', '.rtf' }) {
+        $name = $datei.Name
+        $istRtf = $datei.Extension -eq '.rtf'
+        try {
+            $basisName = [System.IO.Path]::GetFileNameWithoutExtension($name)
+            $passt     = [bool]($NurListe  | Where-Object { $basisName -like $_ })
+            $raus      = [bool]($OhneListe | Where-Object { $basisName -like $_ })
+
+            $sig = Read-Signatur $datei.FullName
+            $alt = $sig.Text
+
+            # Alten Hinweis entfernen
+            if ($istRtf) { $neu = [regex]::Replace($alt, $rtfMuster, '') }
+            else         { $neu = $alt; foreach ($k in $textKandidaten) { $neu = $neu.Replace($k, '') } }
+
+            if ($aktiv -and $passt -and -not $raus -and $reinText) {
+                $stelle = -1
+                foreach ($rx in $ankerRein) {
+                    $a = $rx.Match($neu)
+                    if (-not $a.Success) { continue }
+                    if ($istRtf) {
+                        # Nach: hinter dem nächsten \par; Vor: hinter dem \par davor (oder Textanfang des Absatzes)
+                        if ($Einfuegen -eq 'Vor') {
+                            $v = [regex]::new('\\par(?![a-z])', 'IgnoreCase, RightToLeft').Match($neu, $a.Index)
+                            if ($v.Success) { $stelle = $v.Index + $v.Length }
+                        } else {
+                            $p = $rtfPar.Match($neu, $a.Index + $a.Length)
+                            if ($p.Success) { $stelle = $p.Index + $p.Length }
+                        }
+                    } else {
+                        if ($Einfuegen -eq 'Vor') {
+                            # Ende der Zeile davor -> Hinweis steht über der Ankerzeile
+                            $z = $neu.LastIndexOf("`n", [Math]::Max(0, $a.Index - 1))
+                            if ($z -ge 0) { $stelle = $z; if ($stelle -gt 0 -and $neu[$stelle - 1] -eq "`r") { $stelle-- } }
+                        } else {
+                            $z = $neu.IndexOf("`n", $a.Index + $a.Length)
+                            $stelle = if ($z -lt 0) { $neu.Length } elseif ($z -gt 0 -and $neu[$z - 1] -eq "`r") { $z - 1 } else { $z }
+                        }
+                    }
+                    if ($stelle -ge 0) { break }
+                }
+
+                if ($stelle -ge 0) {
+                    $neu = if ($istRtf) { $neu.Insert($stelle, $rtfBlock) } else { $neu.Insert($stelle, $CRLF + $CRLF + $reinText) }
+                    $eingefuegtText = $true
+                } elseif ($NurMitAnkerAktiv) {
+                    Write-Log "Kein Anker enthalten, übersprungen: $name"
+                } elseif ($istRtf) {
+                    # Rückfall: am Anfang bzw. Ende des RTF-Inhalts
+                    if ($Position -eq 'Oben') {
+                        $m = [regex]::Match($neu, '\\pard\b', 'IgnoreCase')
+                        if ($m.Success) { $neu = $neu.Insert($m.Index, $rtfBlock); $eingefuegtText = $true }
+                    } else {
+                        $i = $neu.LastIndexOf('}')
+                        if ($i -gt 0) { $neu = $neu.Insert($i, $rtfBlock); $eingefuegtText = $true }
+                    }
+                } else {
+                    $neu = if ($Position -eq 'Oben') { $reinText + $CRLF + $CRLF + $neu } else { $neu.TrimEnd() + $CRLF + $CRLF + $reinText + $CRLF }
+                    $eingefuegtText = $true
+                }
+            }
+
+            if ($neu -ceq $alt) { continue }
+
+            $aktion = if ($aktiv -and $passt -and -not $raus -and $reinText -and ($neu.Contains($rtfStart) -or $neu.Contains($reinText))) { 'Hinweis einfügen' } else { 'Hinweis entfernen' }
+            if ($PSCmdlet.ShouldProcess($datei.FullName, $aktion)) {
+                if (-not (Test-Path $Sicherung)) { New-Item -ItemType Directory -Path $Sicherung -Force | Out-Null }
+                $ziel = Join-Path $Sicherung $name
+                if (-not (Test-Path $ziel)) { Copy-Item -Path $datei.FullName -Destination $ziel }
+
+                [System.IO.File]::WriteAllText($datei.FullName, $neu, $sig.Kodierung)
+                Write-Log "$aktion`: $name"
+                $geaendert++
+            }
+        } catch {
+            Write-Log "Fehler bei ${name}: $($_.Exception.Message)"
+            Write-Warning "Fehler bei ${name}: $($_.Exception.Message)"
+        }
+    }
+}
+
+# Eingefügten Nur-Text merken bzw. nach Ablauf vergessen
+if ($eingefuegtText -and $reinText -and -not $WhatIfPreference) {
+    if (-not (Test-Path $Basis)) { New-Item -ItemType Directory -Path $Basis -Force | Out-Null }
+    [System.IO.File]::WriteAllText($ZustandDatei, $reinText, [System.Text.Encoding]::UTF8)
+}
+if ($vorbei -and (Test-Path $ZustandDatei) -and -not $WhatIfPreference) { Remove-Item $ZustandDatei -Force -ErrorAction SilentlyContinue }
+
 Write-Host "$geaendert Signatur(en) angepasst."
 
 # ---------------------------------------------------------------------------
@@ -347,6 +499,9 @@ if ($vorbei) {
         $zielHinweis = Join-Path $AppOrdner 'hinweis.html'
         if ($PSCommandPath -ne $zielSkript)  { Copy-Item -Path $PSCommandPath -Destination $zielSkript -Force }
         if ($HinweisDatei -ne $zielHinweis)  { Copy-Item -Path $HinweisDatei  -Destination $zielHinweis -Force }
+        $zielText = Join-Path $AppOrdner 'hinweis.txt'
+        $hatText  = $TextDatei -and (Test-Path $TextDatei)
+        if ($hatText -and ($TextDatei -ne $zielText)) { Copy-Item -Path $TextDatei -Destination $zielText -Force }
 
         # Wirksame Einstellungen (inkl. Kommandozeile) als lokale Konfiguration speichern
         $lokal = [ordered]@{
@@ -363,6 +518,7 @@ if ($vorbei) {
             RoamingAus   = $RoamingAusAktiv
             Platzhalter  = $Platzhalter
             HinweisDatei = 'hinweis.html'
+            HinweisTextDatei = $(if ($hatText) { 'hinweis.txt' } else { '' })
         }
         $lokal | ConvertTo-Json -Depth 3 | Set-Content -Path (Join-Path $AppOrdner 'config.json') -Encoding UTF8
 
